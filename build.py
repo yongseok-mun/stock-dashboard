@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import yfinance as yf
 
-from signals import score
+from signals import analyst, fundamental, score, verdict
 
 COLORS = {"매수 고려": "#16a34a", "관망": "#ca8a04", "주의": "#dc2626"}
 
@@ -20,15 +20,27 @@ def sparkline(close: pd.Series, w: int = 120, h: int = 32) -> str:
     return f'<svg viewBox="0 0 {w} {h}" width="{w}" height="{h}" aria-hidden="true"><polyline points="{pts}" fill="none" stroke="{color}" stroke-width="1.5"/></svg>'
 
 
-def card(t: str, name: str, close: pd.Series) -> tuple[int, str]:
+def info_of(t: str) -> dict:
+    try:
+        return yf.Ticker(t).info or {}
+    except Exception:  # Yahoo .info is flaky; score without it rather than drop the ticker
+        return {}
+
+
+def card(t: str, name: str, close: pd.Series, info: dict) -> tuple[int, str]:
     s = score(close)
-    reasons = "".join(f"<li>{escape(r)}</li>" for r in s["reasons"])
+    parts = {"기술": s, "재무": fundamental(info), "애널리스트": analyst(info, float(close.iloc[-1]))}
+    total = sum(p["score"] for p in parts.values())
+    v = verdict(total)
+    groups = "".join(
+        f'<p class="g">{k} {p["score"]:+d}</p><ul>{"".join(f"<li>{escape(r)}</li>" for r in p["reasons"])}</ul>'
+        for k, p in parts.items())
     price = f"{close.iloc[-1]:,.0f}" if t.endswith((".KS", ".KQ")) else f"{close.iloc[-1]:,.2f}"  # KRW has no decimals
-    return s["score"], f"""
+    return total, f"""
 <article>
-  <header><span><b>{escape(name or t)}</b>{f' <small>{escape(t)}</small>' if name else ''}</span><span class="v" style="background:{COLORS[s['verdict']]}">{s['verdict']} · {s['score']:+d}</span></header>
+  <header><span><b>{escape(name or t)}</b>{f' <small>{escape(t)}</small>' if name else ''}</span><span class="v" style="background:{COLORS[v]}">{v} · {total:+d}</span></header>
   <div class="row"><div><div class="p">{price}</div><small>종가 {close.index[-1]:%Y-%m-%d} · RSI {s['rsi']}</small></div>{sparkline(close)}</div>
-  <ul>{reasons}</ul>
+  {groups}
 </article>"""
 
 
@@ -39,14 +51,14 @@ def main():
             t, _, name = line.strip().partition(" ")
             names[t.upper()] = name.strip()
     tickers = list(names)
-    data = yf.download(tickers,period="1y", auto_adjust=True, progress=False, group_by="ticker")
+    data = yf.download(tickers, period="1y", auto_adjust=True, progress=False, group_by="ticker")
     cards, missing = [], []
     for t in tickers:
         close = data[t]["Close"].dropna() if t in data.columns.get_level_values(0) else pd.Series(dtype=float)
         if len(close) < 60:
             missing.append(names[t] or t)
             continue
-        cards.append(card(t, names[t], close))
+        cards.append(card(t, names[t], close, info_of(t)))
     if not cards:
         raise SystemExit("no data for any ticker")  # fail the run so the last good page stays up
     cards.sort(key=lambda x: -x[0])
@@ -66,11 +78,11 @@ article{{background:var(--card);border-radius:12px;padding:12px 14px;margin:10px
 header{{display:flex;justify-content:space-between;align-items:center}}
 .v{{color:#fff;border-radius:999px;padding:2px 10px;font-size:13px}}
 .row{{display:flex;justify-content:space-between;align-items:center;margin:6px 0}}
-.p{{font-size:20px;font-weight:600}} ul{{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--mut)}}
+.p{{font-size:20px;font-weight:600}} .g{{margin:8px 0 0;font-size:13px;font-weight:600}} ul{{margin:2px 0 0;padding-left:18px;font-size:13px;color:var(--mut)}}
 .warn{{color:#dc2626;font-size:13px}}
 </style></head><body><main>
 <h1>📈 주식 추천 대시보드</h1>
-<p class="note">업데이트 {kst:%Y-%m-%d %H:%M} KST · 기술적 지표 규칙 기반 신호이며 투자 조언이 아닙니다.</p>
+<p class="note">업데이트 {kst:%Y-%m-%d %H:%M} KST · 기술·재무·애널리스트 규칙 점수(Yahoo 데이터)이며 투자 조언이 아닙니다.</p>
 {miss}{''.join(c for _, c in cards)}
 </main></body></html>""")
     print(f"wrote site/index.html ({len(cards)} cards, missing: {missing})")
