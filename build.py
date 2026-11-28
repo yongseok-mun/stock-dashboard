@@ -20,28 +20,33 @@ def sparkline(close: pd.Series, w: int = 120, h: int = 32) -> str:
     return f'<svg viewBox="0 0 {w} {h}" width="{w}" height="{h}" aria-hidden="true"><polyline points="{pts}" fill="none" stroke="{color}" stroke-width="1.5"/></svg>'
 
 
-def card(t: str, close: pd.Series) -> tuple[int, str]:
+def card(t: str, name: str, close: pd.Series) -> tuple[int, str]:
     s = score(close)
     reasons = "".join(f"<li>{escape(r)}</li>" for r in s["reasons"])
     price = f"{close.iloc[-1]:,.0f}" if t.endswith((".KS", ".KQ")) else f"{close.iloc[-1]:,.2f}"  # KRW has no decimals
     return s["score"], f"""
 <article>
-  <header><b>{escape(t)}</b><span class="v" style="background:{COLORS[s['verdict']]}">{s['verdict']} · {s['score']:+d}</span></header>
+  <header><span><b>{escape(name or t)}</b>{f' <small>{escape(t)}</small>' if name else ''}</span><span class="v" style="background:{COLORS[s['verdict']]}">{s['verdict']} · {s['score']:+d}</span></header>
   <div class="row"><div><div class="p">{price}</div><small>종가 {close.index[-1]:%Y-%m-%d} · RSI {s['rsi']}</small></div>{sparkline(close)}</div>
   <ul>{reasons}</ul>
 </article>"""
 
 
 def main():
-    tickers = [l.strip().upper() for l in Path("tickers.txt").read_text().splitlines() if l.strip() and not l.startswith("#")]
-    data = yf.download(tickers, period="1y", auto_adjust=True, progress=False, group_by="ticker")
+    names = {}
+    for line in Path("tickers.txt").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            t, _, name = line.strip().partition(" ")
+            names[t.upper()] = name.strip()
+    tickers = list(names)
+    data = yf.download(tickers,period="1y", auto_adjust=True, progress=False, group_by="ticker")
     cards, missing = [], []
     for t in tickers:
         close = data[t]["Close"].dropna() if t in data.columns.get_level_values(0) else pd.Series(dtype=float)
         if len(close) < 60:
-            missing.append(t)
+            missing.append(names[t] or t)
             continue
-        cards.append(card(t, close))
+        cards.append(card(t, names[t], close))
     if not cards:
         raise SystemExit("no data for any ticker")  # fail the run so the last good page stays up
     cards.sort(key=lambda x: -x[0])
