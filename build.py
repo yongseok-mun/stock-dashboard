@@ -31,7 +31,8 @@ def card(t: str, name: str, close: pd.Series, info: dict) -> tuple[int, str]:
     s = score(close)
     parts = {"기술": s, "재무": fundamental(info), "애널리스트": analyst(info, float(close.iloc[-1]))}
     total = sum(p["score"] for p in parts.values())
-    v = verdict(total)
+    tech_only = not (parts["재무"]["has_data"] or parts["애널리스트"]["has_data"])
+    v = verdict(total, tech_only)
     groups = "".join(
         f'<p class="g">{k} {p["score"]:+d}</p><ul>{"".join(f"<li>{escape(r)}</li>" for r in p["reasons"])}</ul>'
         for k, p in parts.items())
@@ -39,7 +40,7 @@ def card(t: str, name: str, close: pd.Series, info: dict) -> tuple[int, str]:
     return total, f"""
 <article>
   <header><span><b>{escape(name or t)}</b>{f' <small>{escape(t)}</small>' if name else ''}</span><span class="v" style="background:{COLORS[v]}">{v} · {total:+d}</span></header>
-  <div class="row"><div><div class="p">{price}</div><small>종가 {close.index[-1]:%Y-%m-%d} · RSI {s['rsi']}</small></div>{sparkline(close)}</div>
+  <div class="row"><div><div class="p">{price}</div><small>종가 {close.index[-1]:%Y-%m-%d} · RSI {s['rsi']}{' · <b>재무 데이터 없음, 기술 점수만</b>' if tech_only else ''}</small></div>{sparkline(close)}</div>
   {groups}
 </article>"""
 

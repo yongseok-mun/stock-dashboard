@@ -41,9 +41,10 @@ for t in tickers:
     s, info = score(close), load_info(t)
     f, a = fundamental(info), analyst(info, float(close.iloc[-1]))
     total = s["score"] + f["score"] + a["score"]
+    tech_only = not (f["has_data"] or a["has_data"])
     closes[t] = close
     rows.append({"티커": t, "종가": round(float(close.iloc[-1]), 2),
-                 "종가 날짜": close.index[-1].strftime("%Y-%m-%d"), "판정": verdict(total), "점수": total,
+                 "종가 날짜": close.index[-1].strftime("%Y-%m-%d"), "판정": verdict(total, tech_only) + (" (기술만)" if tech_only else ""), "점수": total,
                  "기술": s["score"], "재무": f["score"], "애널리스트": a["score"], "RSI": s["rsi"],
                  "근거": " / ".join(s["reasons"] + f["reasons"] + a["reasons"])})
 
