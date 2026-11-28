@@ -12,4 +12,6 @@ assert any("과매수" in r for r in u["reasons"]), u
 assert any("과매도" in r for r in d["reasons"]), d
 assert not any("상승 추세" in r for r in d["reasons"]), d
 assert 0 <= u["rsi"] <= 100 and 0 <= d["rsi"] <= 100
+flat = score(pd.Series([100.0] * 120))  # MACD == signal -> neutral
+assert flat["score"] == 0 and not any("MACD" in r for r in flat["reasons"]), flat
 print("ok")

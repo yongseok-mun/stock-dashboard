@@ -36,7 +36,8 @@ for t in tickers:
         continue
     s = score(close)
     closes[t] = close
-    rows.append({"티커": t, "현재가": round(float(close.iloc[-1]), 2), "판정": s["verdict"],
+    rows.append({"티커": t, "종가": round(float(close.iloc[-1]), 2),
+                 "종가 날짜": close.index[-1].strftime("%Y-%m-%d"), "판정": s["verdict"],
                  "점수": s["score"], "RSI": s["rsi"], "근거": " / ".join(s["reasons"])})
 
 if rows:

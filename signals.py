@@ -23,7 +23,7 @@ def score(close: pd.Series) -> dict:
         pts += 1; reasons.append("20일선 > 50일선 (골든크로스 상태)")
     if macd.iloc[-1] > signal.iloc[-1]:
         pts += 1; reasons.append("MACD > 시그널 (모멘텀 양호)")
-    else:
+    elif macd.iloc[-1] < signal.iloc[-1]:
         pts -= 1; reasons.append("MACD < 시그널 (모멘텀 약화)")
     if r < 30:
         pts += 1; reasons.append(f"RSI {r:.0f} (과매도, 반등 가능)")
